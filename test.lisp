@@ -415,6 +415,28 @@
              (typep e 'error) (search "not an :on-failure mode" (princ-to-string e)))
         (format nil "~a | ~a | ~a" c d e))))
 
+;;; SBCL's CONDITION-WAIT with :TIMEOUT returns NIL without holding the mutex.
+;;; A timed WAIT-ON that ignores that return calls TEST again with the lock
+;;; released and leaves WITH-MUTEX to release a mutex it does not hold.
+(deftest "S26"
+  (let ((lock (sb-thread:make-mutex :name "s26"))
+        (queue (sb-thread:make-waitqueue))
+        (held '())
+        result error)
+    (handler-case
+        (setq result (wait-on lock queue
+                              (lambda ()
+                                (push (sb-thread:holding-mutex-p lock) held)
+                                nil)
+                              :timeout 0.05
+                              :token nil))
+      (error (c) (setq error c)))
+    (ok "S26 WAIT-ON timeout keeps LOCK held on every TEST call and on return, and returns NIL"
+        (and (null error) (null result) (>= (length held) 2)
+             (every #'identity held)
+             (not (sb-thread:holding-mutex-p lock)))
+        (format nil "result ~s, error ~a, held ~s" result error held))))
+
 ;;; ---- W: which waits a cancellation ends ----
 
 (defun cancelled-after (seconds thunk &key (grace 1))

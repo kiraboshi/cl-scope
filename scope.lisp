@@ -121,7 +121,9 @@ during the wait and TEST has no value."
              (check token)
              (let ((left (and deadline (- deadline (now)))))
                (when (and left (<= left 0)) (return nil))
-               (sb-thread:condition-wait queue lock :timeout (and left (float left 1d0))))))
+               ;; SBCL's timed CONDITION-WAIT returns NIL without re-acquiring LOCK.
+               (unless (sb-thread:condition-wait queue lock :timeout (and left (float left 1d0)))
+                 (sb-thread:grab-mutex lock)))))
       (when cell (remove-waker token cell)))))
 
 (defstruct (chan (:constructor make-chan ()))
@@ -406,7 +408,9 @@ SCOPE, so one thread escalates it and the others read the same deadline."
                  (:grace
                   (let ((left (- (scope-deadline scope) (now))))
                     (if (plusp left)
-                        (sb-thread:condition-wait queue lock :timeout (float left 1d0))
+                        ;; Re-acquire LOCK when a timed wait returns NIL on timeout.
+                        (unless (sb-thread:condition-wait queue lock :timeout (float left 1d0))
+                          (sb-thread:grab-mutex lock))
                         (setf (scope-state scope) :interrupted
                               (scope-deadline scope) (+ (now) grace)
                               action :interrupt
@@ -414,7 +418,8 @@ SCOPE, so one thread escalates it and the others read the same deadline."
                  ((:interrupted :stuck)
                   (let ((left (- (scope-deadline scope) (now))))
                     (if (plusp left)
-                        (sb-thread:condition-wait queue lock :timeout (float left 1d0))
+                        (unless (sb-thread:condition-wait queue lock :timeout (float left 1d0))
+                          (sb-thread:grab-mutex lock))
                         (setf (scope-state scope) :stuck
                               (scope-deadline scope) (+ (now) grace)
                               action :stuck
