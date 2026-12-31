@@ -14,6 +14,7 @@ Re-acquire the mutex with `sb-thread:grab-mutex` when any timed `sb-thread:condi
 
 - Regression test `S26` fails on unpatched `main` (`held = (NIL T)`) and passes with the fix.
 - Verified on SBCL 2.6.9 with `./check.sh` (default limits): **45 passed, 0 failed**, no leaked threads, exit 0.
+- Mutation testing on SBCL 2.6.9 with `./mutants.sh` (default `LIMIT=60`): **`every mutant caught`** (21/21).
 
 ## Running tests on this fork
 
